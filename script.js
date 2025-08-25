@@ -182,6 +182,7 @@ function handleAuthSubmit(event) {
 
     const form = event.target;
     const isSignup = form.closest('#signup-modal') !== null;
+    const fullnameInput = isSignup ? form.querySelector('input[name="fullname"]') : null;
     const submitBtn = form.querySelector('button[type="submit"]');
     const originalText = submitBtn.textContent;
 
@@ -203,22 +204,42 @@ function handleAuthSubmit(event) {
         showToast('Password must be at least 6 characters long', 'error');
         return;
     }
+    if (isSignup) {
+        const fullname = fullnameInput ? fullnameInput.value.trim() : '';
+        if (!fullname) {
+            showToast('Please enter your full name', 'error');
+            return;
+        }
+    }
 
     // Add loading state
     submitBtn.textContent = isSignup ? 'Creating Account...' : 'Signing In...';
     submitBtn.classList.add('loading');
 
     // ====== REAL AJAX CALL ======
-    fetch(isSignup ? "signup.php" : "signin.php", {
+    const actionAttr = form.getAttribute('action');
+    const endpoint = actionAttr && actionAttr.trim() !== ''
+        ? actionAttr.trim()
+        : (isSignup ? 'signup.php' : 'signin.php');
+
+    fetch(endpoint, {
         method: "POST",
-        body: formData
+        body: formData,
+        credentials: 'same-origin'
     })
-        .then(res => res.text())
+        .then(async res => {
+            const text = await res.text();
+            if (!res.ok) {
+                throw new Error(text || `HTTP ${res.status}`);
+            }
+            return text;
+        })
         .then(data => {
             submitBtn.textContent = originalText;
             submitBtn.classList.remove('loading');
 
-            if (data.toLowerCase().includes("success")) {
+            const success = /success|welcome|✅/i.test(data);
+            if (success) {
                 closeModal(isSignup ? 'signup-modal' : 'signin-modal');
                 showToast(data, 'success');
                 form.reset();
@@ -229,7 +250,7 @@ function handleAuthSubmit(event) {
         .catch(err => {
             submitBtn.textContent = originalText;
             submitBtn.classList.remove('loading');
-            showToast("Error: " + err, 'error');
+            showToast("Request failed: " + err.message, 'error');
         });
 }
 
